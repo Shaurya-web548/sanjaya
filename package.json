@@ -10,7 +10,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "refresh-tle": "node scripts/refresh-tle.mjs",
-    "probe": "node --experimental-strip-types scripts/probe.mts"
+    "s1": "node --experimental-strip-types scripts/probe/s1-catalog.mts"
   },
   "dependencies": {
     "next": "15.5.23",
