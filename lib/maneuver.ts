@@ -1,7 +1,7 @@
 import type { Conjunction, StateVector, Vec3 } from "./types.ts";
 import type { Propagator } from "./propagate.ts";
 import { collisionProbability, encounterGeometry, COMBINED_HBR_M } from "./pc.ts";
-import { add, distance, ricBasis, scale, sub, norm } from "./vec.ts";
+import { add, distance, ricBasis, scale, norm } from "./vec.ts";
 import type { TrackingSource } from "./types.ts";
 
 /**

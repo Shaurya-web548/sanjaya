@@ -33,7 +33,23 @@ for (const h of [0.5, 1, 3, 6, 12, 24, 48]) {
   const b = cwOffset(2, 24 * 60, n).inTrackM;
   const c = cwOffset(1, 48 * 60, n).inTrackM;
   check("in-track offset is linear in dv", Math.abs(b / a - 2) < 0.01, `${(b / a).toFixed(4)}x for 2x burn`);
-  check("in-track offset is linear in time", Math.abs(c / a - 2) < 0.02, `${(c / a).toFixed(4)}x for 2x time`);
+
+  // Doubling the time does NOT exactly double the offset, and asserting that it
+  // does is asserting the wrong physics. The in-track response is a secular
+  // drift of 3*dv*t plus a periodic term of amplitude 4*dv/n, and where that
+  // periodic term sits depends on the phase of the orbit at the sample. An
+  // earlier version of this probe used a flat 2% tolerance; it passed for one
+  // satellite and failed for another purely because their mean motions differ.
+  // The bound below is derived rather than guessed.
+  const periodicAmp = (4 * (1 / 1000) / (n / 60)) * 1000; // metres, dv = 1 m/s
+  const secular24 = 3 * (1 / 1000) * 24 * 3600 * 1000;
+  const loRatio = (2 * secular24 - periodicAmp) / (secular24 + periodicAmp);
+  const hiRatio = (2 * secular24 + periodicAmp) / (secular24 - periodicAmp);
+  check(
+    "in-track offset is linear in time to within the periodic term",
+    c / a >= loRatio && c / a <= hiRatio,
+    `${(c / a).toFixed(4)}x, inside the analytic band ${loRatio.toFixed(3)}-${hiRatio.toFixed(3)} set by a ${periodicAmp.toFixed(0)} m periodic term`,
+  );
 
   // Analytic check: secular drift is exactly 3 * dv * t.
   const t = 24 * 3600;

@@ -1,5 +1,5 @@
 import type { Assignment, Target } from "./types.ts";
-import type { Propagator } from "./propagate.ts";
+
 import type { FullScore } from "./risk.ts";
 import { WATCH_THRESHOLD_PC } from "./risk.ts";
 import { planAvoidance, type ManeuverPlan } from "./maneuver.ts";
