@@ -11,6 +11,20 @@ export type Vec3 = readonly [number, number, number];
  */
 export type ObjectKind = "asset" | "debris";
 
+/**
+ * How well an object's position is actually known.
+ *
+ * This is not a detail. The same 500 m predicted miss is an ignorable event
+ * against public elements and an emergency against a precision radar track,
+ * because probability depends on the size of the error ellipse and these
+ * sources differ by two orders of magnitude. See lib/covariance.ts.
+ *
+ *  - "tle"       public two-line elements. Kilometres of uncertainty.
+ *  - "precision" a commercial or government radar campaign. Hundreds of metres.
+ *  - "owner"     our own satellite, onboard GNSS. Tens of metres.
+ */
+export type TrackingSource = "tle" | "precision" | "owner";
+
 export interface CatalogObject {
   noradId: number;
   name: string;
@@ -18,6 +32,8 @@ export interface CatalogObject {
   /** Line 1 and line 2 of the two-line element set, verbatim from CelesTrak. */
   tle1: string;
   tle2: string;
+  /** Defaults to "tle" — the public catalogue — when not stated. */
+  tracking?: TrackingSource;
 }
 
 /** An asset carries an imaging payload and a finite fuel budget. */

@@ -118,8 +118,8 @@ console.log("\n=== analytic limits ===");
 console.log("\n=== uncertainty model ===");
 {
   const sky = makePropagator(ASSETS[0])!;
-  const s0 = positionSigma(sky, 0, "owner-ephemeris");
-  const s72 = positionSigma(sky, 72 * 60, "owner-ephemeris");
+  const s0 = positionSigma(sky, 0, "owner");
+  const s72 = positionSigma(sky, 72 * 60, "owner");
   const skyTle = positionSigma(sky, 0, "tle");
   console.log(`  SKY-1  drag x${s0.dragFactor.toFixed(2)}  (its own TLE would give in-track ${skyTle.inTrackM.toFixed(0)} m)`);
   console.log(`         at T0    radial ${s0.radialM.toFixed(0)} m  in-track ${s0.inTrackM.toFixed(0)} m  cross ${s0.crossTrackM.toFixed(0)} m`);

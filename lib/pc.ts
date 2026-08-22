@@ -1,4 +1,4 @@
-import type { StateVector, Vec3 } from "./types.ts";
+import type { StateVector, TrackingSource, Vec3 } from "./types.ts";
 import type { Propagator } from "./propagate.ts";
 import { addCov, positionSigma, quadForm, ricCovarianceToInertial, type RicSigma } from "./covariance.ts";
 import { cross, dot, norm, sub, unit } from "./vec.ts";
@@ -93,13 +93,15 @@ export function encounterGeometry(
   statePrimary: StateVector,
   stateSecondary: StateVector,
   tcaMin: number,
+  secondaryTracking: TrackingSource = "tle",
 ): EncounterGeometry {
   const relPos = sub(stateSecondary.r, statePrimary.r) as Vec3;
   const relVel = sub(stateSecondary.v, statePrimary.v) as Vec3;
 
   // The primary is ours: we screen it against our own ephemeris, not its TLE.
-  const sigmaPrimary = positionSigma(primary, tcaMin, "owner-ephemeris");
-  const sigmaSecondary = positionSigma(secondary, tcaMin, "tle");
+  // The secondary uses whatever source its catalogue entry declares.
+  const sigmaPrimary = positionSigma(primary, tcaMin, "owner");
+  const sigmaSecondary = positionSigma(secondary, tcaMin, secondaryTracking);
   const combined = addCov(
     ricCovarianceToInertial(statePrimary, sigmaPrimary),
     ricCovarianceToInertial(stateSecondary, sigmaSecondary),

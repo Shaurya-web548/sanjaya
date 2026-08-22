@@ -13,7 +13,8 @@
     "s1": "node --experimental-strip-types scripts/probe/s1-catalog.mts",
     "s2": "node --experimental-strip-types scripts/probe/s2-propagate.mts",
     "s3": "node --experimental-strip-types scripts/probe/s3-screen.mts",
-    "s4": "node --experimental-strip-types scripts/probe/s4-pc.mts"
+    "s4": "node --experimental-strip-types scripts/probe/s4-pc.mts",
+    "s5": "node --experimental-strip-types scripts/probe/s5-risk.mts"
   },
   "dependencies": {
     "next": "15.5.23",

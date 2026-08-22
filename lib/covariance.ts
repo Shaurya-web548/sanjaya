@@ -1,4 +1,4 @@
-import type { StateVector, Vec3 } from "./types.ts";
+import type { StateVector, TrackingSource, Vec3 } from "./types.ts";
 import type { Propagator } from "./propagate.ts";
 import { ricBasis } from "./vec.ts";
 
@@ -81,13 +81,27 @@ const CROSS_TRACK_RATIO = 0.25;
  * statement about TLEs and a false statement about the operator's actual
  * knowledge.
  */
-export type KnowledgeSource = "tle" | "owner-ephemeris";
+export type KnowledgeSource = TrackingSource;
 
-/** 1-sigma in-track uncertainty of an owner ephemeris at T0, km. */
-const OWNER_SIGMA_AT_T0_KM = 0.03;
-
-/** Growth of an owner ephemeris away from its last orbit determination, km/day. */
-const OWNER_GROWTH_KM_PER_DAY = 0.06;
+/**
+ * Non-TLE tracking qualities, as 1-sigma in-track uncertainty at the last orbit
+ * determination and its growth per day.
+ *
+ * "owner" is our own satellite: onboard GNSS and a recent fit put it inside
+ * tens of metres. "precision" is what a dedicated radar campaign delivers for
+ * a debris object — commercial SSA providers track LEO debris to a few hundred
+ * metres, which is roughly an order of magnitude better than a TLE and is the
+ * entire reason an operator would pay for it.
+ *
+ * The gap between these rows and the TLE model above is the most consequential
+ * number in this system. A conjunction that is unactionable on public elements
+ * becomes an emergency on precision data at the identical miss distance,
+ * because the error ellipse shrinks and the probability concentrates.
+ */
+const NON_TLE_QUALITY: Record<Exclude<KnowledgeSource, "tle">, { atOdKm: number; growthKmPerDay: number }> = {
+  owner: { atOdKm: 0.03, growthKmPerDay: 0.06 },
+  precision: { atOdKm: 0.15, growthKmPerDay: 0.32 },
+};
 
 export interface RicSigma {
   radialM: number;
@@ -114,11 +128,12 @@ export function positionSigma(
 ): RicSigma {
   const k = dragFactor(prop);
 
-  if (source === "owner-ephemeris") {
-    // Measured from our own last orbit determination, which we take to be T0 —
-    // so this grows with time into the horizon, not with TLE age.
+  if (source !== "tle") {
+    // Measured from a recent orbit determination, which we take to be T0, so
+    // this grows with time into the horizon rather than with TLE age.
+    const q = NON_TLE_QUALITY[source];
     const days = Math.max(0, atMin / 1440);
-    const inTrackKm = OWNER_SIGMA_AT_T0_KM + OWNER_GROWTH_KM_PER_DAY * k * days;
+    const inTrackKm = q.atOdKm + q.growthKmPerDay * k * days;
     return {
       radialM: inTrackKm * RADIAL_RATIO * 1000,
       inTrackM: inTrackKm * 1000,
