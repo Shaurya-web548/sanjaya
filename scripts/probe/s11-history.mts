@@ -222,6 +222,7 @@ const mnv = (over: Partial<ManeuverRecord> = {}): ManeuverRecord => ({
   pcLatest: 5e-5,
   afterPc: 1e-7,
   missionLoss: 0,
+  reassignments: [],
   note: "",
   ...over,
 });

@@ -92,7 +92,7 @@ export function AssetHistoryTable({ assets }: { assets: AssetHistory[] }) {
         <tbody>
           {withHistory.map((a) => {
             const m = a.maneuvers[0];
-            return (
+            return [
               <tr key={a.noradId} className="border-b border-edge/60 last:border-0">
                 <td className="num px-3 py-2 text-ink">{a.callSign}</td>
                 <td className="num px-3 py-2 text-right text-ink-dim">{a.conjunctionCount}</td>
@@ -121,8 +121,47 @@ export function AssetHistoryTable({ assets }: { assets: AssetHistory[] }) {
                 >
                   {m?.counterfactualPc != null ? m.counterfactualPc.toExponential(2) : "—"}
                 </td>
-              </tr>
-            );
+              </tr>,
+              /*
+                The imaging work the burn actually moved, listed under the row
+                that caused it.
+
+                A mission-loss scalar answers "how much" and an operator is
+                asking "which". A fleet is a set of promises to people waiting
+                on pictures, and a burn renegotiates them — so the useful thing
+                to show is the flood zone that slipped and the satellite that
+                picked it up, named.
+              */
+              m && m.reassignments.length > 0 ? (
+                <tr key={`${a.noradId}-reassign`} className="border-b border-edge/60 last:border-0">
+                  <td />
+                  <td colSpan={5} className="px-3 pb-3">
+                    <div className="text-[10px] uppercase tracking-wider text-ink-faint">
+                      imaging displaced by this burn
+                    </div>
+                    <ul className="mt-1.5 space-y-1">
+                      {m.reassignments.map((r) => (
+                        <li key={r.targetName} className="num text-[12px] leading-5">
+                          <span className="text-ink-dim">{r.targetName}</span>
+                          <span className="text-ink-faint"> · p{r.priority} · </span>
+                          {r.lost ? (
+                            <span style={{ color: "var(--color-critical)" }}>dropped, no viable pass remained</span>
+                          ) : (
+                            <span className="text-ink-faint">
+                              {r.delayHours >= 0 ? "+" : ""}
+                              {r.delayHours.toFixed(1)} h
+                              {r.fromCallSign && r.toCallSign && r.fromCallSign !== r.toCallSign
+                                ? `, reassigned ${r.fromCallSign} to ${r.toCallSign}`
+                                : ", same satellite"}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                </tr>
+              ) : null,
+            ];
           })}
         </tbody>
       </table>

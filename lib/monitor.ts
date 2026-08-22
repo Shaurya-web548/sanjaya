@@ -132,6 +132,15 @@ function proposeManeuver(
     counterfactualPc: row.pc,
     afterPc: chosen.maneuver.afterPc,
     missionLoss: chosen.missionLoss,
+    reassignments: chosen.displaced.map((d) => ({
+      targetId: d.targetId,
+      targetName: d.targetName,
+      priority: d.priority,
+      fromCallSign: d.before ? nameOf(d.before.assetId) : null,
+      toCallSign: d.after ? nameOf(d.after.assetId) : null,
+      delayMin: d.delayMin,
+      lost: d.lost,
+    })),
     note: `Proposed at Pc ${row.pc.toExponential(2)} with ${(row.leadMin / 60).toFixed(1)} h of lead time.`,
   };
 }

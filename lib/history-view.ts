@@ -83,6 +83,14 @@ export interface AssetHistory {
     pcAtCommit: number | null;
     counterfactualPc: number | null;
     missionLoss: number;
+    reassignments: {
+      targetName: string;
+      priority: number;
+      fromCallSign: string | null;
+      toCallSign: string | null;
+      delayHours: number;
+      lost: boolean;
+    }[];
     note: string;
   }[];
   /** Runs in which this satellite was the subject of a state change. */
@@ -289,6 +297,14 @@ export function getHistoryView(feedLimit = 60, records?: RunRecord[]): HistoryVi
         pcAtCommit: m.pcAtCommit,
         counterfactualPc: m.counterfactualPc ?? null,
         missionLoss: m.missionLoss,
+        reassignments: (m.reassignments ?? []).map((r) => ({
+          targetName: r.targetName,
+          priority: r.priority,
+          fromCallSign: r.fromCallSign,
+          toCallSign: r.toCallSign,
+          delayHours: r.delayMin / 60,
+          lost: r.lost,
+        })),
         note: m.note,
       })),
     }))

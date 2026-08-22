@@ -85,7 +85,33 @@ export interface ManeuverRecord {
   afterPc: number;
   /** Collection opportunities given up, as priced by the coupled layer. */
   missionLoss: number;
+  /**
+   * Which imaging tasks this burn actually moved, and where they went.
+   *
+   * The mission-loss figure above is a single number, and a single number is
+   * the wrong shape for the question an operator asks after a burn: not "what
+   * did it cost" but "what did it cost ME, and who picked up my work". A fleet
+   * is a set of commitments to people waiting on pictures, and a burn is a
+   * renegotiation of those commitments. Keeping the individual moves is what
+   * lets the console name the flood zone that slipped and the satellite that
+   * took it, instead of reporting a scalar nobody can act on.
+   */
+  reassignments: ReassignmentRecord[];
   note: string;
+}
+
+/** One imaging task displaced by a burn. */
+export interface ReassignmentRecord {
+  targetId: string;
+  targetName: string;
+  priority: number;
+  /** Call sign that held it before the burn, and after. Equal when only delayed. */
+  fromCallSign: string | null;
+  toCallSign: string | null;
+  /** Minutes later than the baseline plan. Negative means earlier. */
+  delayMin: number;
+  /** True when no viable pass remained and the collect was dropped outright. */
+  lost: boolean;
 }
 
 export interface ManeuverUpdate {
