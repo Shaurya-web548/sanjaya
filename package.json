@@ -10,6 +10,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "refresh-tle": "node scripts/refresh-tle.mjs",
+    "replay": "node --experimental-strip-types scripts/replay.mts",
     "s1": "node --experimental-strip-types scripts/probe/s1-catalog.mts",
     "s2": "node --experimental-strip-types scripts/probe/s2-propagate.mts",
     "s3": "node --experimental-strip-types scripts/probe/s3-screen.mts",
@@ -20,7 +21,8 @@
     "s8": "node --experimental-strip-types scripts/probe/s8-coupled.mts",
     "s9": "node --experimental-strip-types scripts/probe/s9-pc-validation.mts",
     "s10": "node --experimental-strip-types scripts/probe/s10-epochs.mts",
-    "probe": "node --experimental-strip-types scripts/probe/s1-catalog.mts && node --experimental-strip-types scripts/probe/s2-propagate.mts && node --experimental-strip-types scripts/probe/s3-screen.mts && node --experimental-strip-types scripts/probe/s4-pc.mts && node --experimental-strip-types scripts/probe/s5-risk.mts && node --experimental-strip-types scripts/probe/s6-maneuver.mts && node --experimental-strip-types scripts/probe/s7-tasking.mts && node --experimental-strip-types scripts/probe/s8-coupled.mts && node --experimental-strip-types scripts/probe/s9-pc-validation.mts && node --experimental-strip-types scripts/probe/s10-epochs.mts"
+    "s11": "node --experimental-strip-types scripts/probe/s11-history.mts",
+    "probe": "node --experimental-strip-types scripts/probe/s1-catalog.mts && node --experimental-strip-types scripts/probe/s2-propagate.mts && node --experimental-strip-types scripts/probe/s3-screen.mts && node --experimental-strip-types scripts/probe/s4-pc.mts && node --experimental-strip-types scripts/probe/s5-risk.mts && node --experimental-strip-types scripts/probe/s6-maneuver.mts && node --experimental-strip-types scripts/probe/s7-tasking.mts && node --experimental-strip-types scripts/probe/s8-coupled.mts && node --experimental-strip-types scripts/probe/s9-pc-validation.mts && node --experimental-strip-types scripts/probe/s10-epochs.mts && node --experimental-strip-types scripts/probe/s11-history.mts"
   },
   "dependencies": {
     "next": "15.5.23",
