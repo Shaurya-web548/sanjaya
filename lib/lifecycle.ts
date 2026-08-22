@@ -43,6 +43,7 @@ export type ConjunctionState =
   | "escalating"
   | "actionable"
   | "stood-down"
+  | "mitigated"
   | "resolved";
 
 /**
@@ -82,8 +83,16 @@ export interface PriorView {
  * there. Stand-down is only reachable from a state that was raised, so a
  * conjunction that was always quiet is never announced as having calmed down.
  */
-export function resolveState(row: RunConjunction, prior: PriorView | null): ConjunctionState {
+export function resolveState(
+  row: RunConjunction,
+  prior: PriorView | null,
+  mitigated = false,
+): ConjunctionState {
   if (row.leadMin < 0) return "resolved";
+  // A flown avoidance burn settles the question. The probability reported for
+  // a mitigated row is the post-burn one, so letting it fall through to the
+  // threshold test would re-raise an event that has already been dealt with.
+  if (mitigated) return "mitigated";
   if (row.pc >= ACTION_THRESHOLD_PC) return "actionable";
 
   if (!prior) return "new";
@@ -120,7 +129,7 @@ export function transitionNote(
 
   switch (to) {
     case "new":
-      return `Entered the ${(row.leadMin / 60).toFixed(0)} h window at Pc ${row.pc.toExponential(2)}, ${lead}.`;
+      return `Entered the board at Pc ${row.pc.toExponential(2)}, ${lead}.`;
     case "actionable":
       return from === "actionable"
         ? `Still above the action threshold at Pc ${row.pc.toExponential(2)}, ${lead}.`
@@ -129,6 +138,8 @@ export function transitionNote(
       return `Probability rising: Pc ${row.pc.toExponential(2)}${move ? `, ${move}` : ""} after ${row.updates} tracking update${row.updates === 1 ? "" : "s"}.`;
     case "stood-down":
       return `Stood down. Fresh tracking tightened the ellipse to ${(row.sigmaMajorM / 1000).toFixed(2)} km and the miss refined clear — Pc ${row.pc.toExponential(2)}${move ? `, ${move}` : ""}. No burn needed.`;
+    case "mitigated":
+      return `Cleared by the avoidance burn. Post-burn Pc ${row.pc.toExponential(2)}, ${lead}.`;
     case "resolved":
       return `Closest approach passed at ${row.missKm.toFixed(2)} km. Closed.`;
     default:
@@ -155,7 +166,11 @@ export interface DiffResult {
  * still needs a decision is not old news, and letting it fall silent after its
  * first appearance is precisely how a real alert gets missed.
  */
-export function diffRun(rows: RunConjunction[], prior: Map<string, PriorView>): DiffResult {
+export function diffRun(
+  rows: RunConjunction[],
+  prior: Map<string, PriorView>,
+  mitigatedIds: Set<string> = new Set(),
+): DiffResult {
   const states = new Map<string, ConjunctionState>();
   const seenCounts = new Map<string, number>();
   const previousPc = new Map<string, number | null>();
@@ -163,7 +178,7 @@ export function diffRun(rows: RunConjunction[], prior: Map<string, PriorView>): 
 
   for (const row of rows) {
     const before = prior.get(row.id) ?? null;
-    const state = resolveState(row, before);
+    const state = resolveState(row, before, mitigatedIds.has(row.id));
 
     states.set(row.id, state);
     seenCounts.set(row.id, (before?.seenCount ?? 0) + 1);
@@ -238,5 +253,6 @@ export const STATE_LABEL: Record<ConjunctionState, string> = {
   escalating: "ESCALATING",
   actionable: "ACTIONABLE",
   "stood-down": "STOOD DOWN",
+  mitigated: "MITIGATED",
   resolved: "RESOLVED",
 };

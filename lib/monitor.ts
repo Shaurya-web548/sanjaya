@@ -7,7 +7,7 @@
  * else in this repository exists to make one tick answerable, and the run log
  * is what makes a sequence of ticks add up to more than the last one.
  *
- * The order is not arbitrary. States are resolved BEFORE manoeuvres advance,
+ * The order is not arbitrary. Manoeuvres advance BEFORE states are resolved,
  * because a burn's fate depends on what the conjunction is doing — a stand-down
  * cancels a proposal that has not yet been committed. And a new proposal is
  * made only on the run where a conjunction first becomes actionable, not on
@@ -42,6 +42,47 @@ export interface MonitorState {
 
 export function emptyMonitorState(): MonitorState {
   return { prior: new Map(), maneuvers: new Map(), runCount: 0 };
+}
+
+/**
+ * Rebuild the monitor's working state from a log that already exists.
+ *
+ * A loop that forgets everything when it restarts would re-announce every
+ * conjunction as NEW and re-propose burns that are already in flight, which
+ * would make the history actively misleading. Everything needed is already in
+ * the last record — each conjunction carries its resolved state, its
+ * probability and how many runs it has been seen in — so resuming is a read
+ * rather than a replay.
+ */
+export function resumeFrom(records: RunRecord[]): MonitorState {
+  const last = records[records.length - 1];
+  if (!last) return emptyMonitorState();
+
+  const prior = new Map<string, PriorView>();
+  for (const c of last.conjunctions) {
+    prior.set(c.id, { state: c.state, pc: c.pc, seenCount: c.seenCount });
+  }
+
+  /**
+   * Conjunctions that had already left the board stay closed.
+   *
+   * Without this, an event that resolved twenty runs ago is absent from the
+   * last record, so a resumed loop would treat its next appearance as NEW.
+   * They cannot come back — the window only advances — but carrying them
+   * forward makes that a property of the state rather than an assumption.
+   */
+  for (const r of records) {
+    for (const t of r.transitions) {
+      if (t.to !== "resolved" || prior.has(t.conjunctionId)) continue;
+      prior.set(t.conjunctionId, { state: "resolved", pc: t.toPc, seenCount: 1 });
+    }
+  }
+
+  return {
+    prior,
+    maneuvers: new Map(last.maneuvers.map((m) => [m.conjunctionId, m])),
+    runCount: records.length,
+  };
 }
 
 /**
@@ -88,6 +129,7 @@ function proposeManeuver(
     pcAtProposal: row.pc,
     pcAtCommit: null,
     pcLatest: row.pc,
+    counterfactualPc: row.pc,
     afterPc: chosen.maneuver.afterPc,
     missionLoss: chosen.missionLoss,
     note: `Proposed at Pc ${row.pc.toExponential(2)} with ${(row.leadMin / 60).toFixed(1)} h of lead time.`,
@@ -106,43 +148,76 @@ export function stepMonitor(
   scenario: Scenario = getScenario(),
 ): StepResult {
   const run = runAt(epochMin, { scenario });
-  const diff = diffRun(run.active, state.prior);
-
-  const conjunctions: LoggedConjunction[] = run.active.map((row) => ({
-    ...row,
-    state: diff.states.get(row.id) ?? "watching",
-    previousPc: diff.previousPc.get(row.id) ?? null,
-    seenCount: diff.seenCounts.get(row.id) ?? 1,
-  }));
-
-  // ---- manoeuvres -------------------------------------------------------
-  const transitions: StateTransition[] = [...diff.transitions];
+  const transitions: StateTransition[] = [];
   const maneuvers = new Map(state.maneuvers);
 
-  // Advance what already exists.
+  /**
+   * Manoeuvres advance BEFORE states are resolved, using what was known coming
+   * into this tick.
+   *
+   * The ordering matters and the first cut had it backwards. A burn's fate
+   * depends on the conjunction's state, but a flown burn also changes the
+   * conjunction — so resolving states first and advancing burns afterwards left
+   * an executed avoidance manoeuvre sitting next to a row still reading
+   * ACTIONABLE at the pre-burn probability, run after run. The system said it
+   * had solved the problem and then kept reporting the problem.
+   *
+   * Advancing first, against the previous run's state, breaks the cycle: the
+   * decision uses the information available when the tick began, which is also
+   * what an operator would have had.
+   */
   for (const [conjunctionId, record] of maneuvers) {
-    const row = conjunctions.find((c) => c.id === conjunctionId);
-    const conjunctionState: ConjunctionState =
-      row?.state ?? diff.states.get(conjunctionId) ?? "resolved";
+    const row = run.active.find((c) => c.id === conjunctionId);
+    const priorState: ConjunctionState =
+      state.prior.get(conjunctionId)?.state ?? (row ? "watching" : "resolved");
     const pcNow = row?.pc ?? record.pcLatest;
     const { record: advanced, transition } = advanceManeuver(
       record,
       epochMin,
-      conjunctionState,
+      priorState,
       pcNow,
     );
-    maneuvers.set(conjunctionId, advanced);
+    // `run.active` is the assessment before any mitigation override, so this
+    // is the probability the conjunction would carry had the burn not flown.
+    maneuvers.set(conjunctionId, { ...advanced, counterfactualPc: row?.pc ?? advanced.counterfactualPc });
     if (transition) {
       transitions.push({
         conjunctionId,
         from: null,
-        to: conjunctionState,
+        to: priorState,
         fromPc: null,
         toPc: pcNow,
         note: `${advanced.assetCallSign}: ${transition.note}`,
       });
     }
   }
+
+  /**
+   * A flown burn replaces the conjunction's probability with the post-burn one.
+   *
+   * `afterPc` is not an assertion — lib/maneuver.ts computes it by applying the
+   * delta-v and re-propagating, so it is the same calculation as the original
+   * assessment run against the changed orbit. Reporting it is what makes the
+   * board agree with the fleet.
+   */
+  const mitigated = new Set(
+    [...maneuvers.values()].filter((m) => m.status === "executed").map((m) => m.conjunctionId),
+  );
+  const rows: RunConjunction[] = run.active.map((row) => {
+    const m = mitigated.has(row.id) ? maneuvers.get(row.id) : undefined;
+    if (!m) return row;
+    return { ...row, pc: m.afterPc, risk: m.afterPc * row.consequence };
+  });
+
+  const diff = diffRun(rows, state.prior, mitigated);
+  transitions.push(...diff.transitions);
+
+  const conjunctions: LoggedConjunction[] = rows.map((row) => ({
+    ...row,
+    state: diff.states.get(row.id) ?? "watching",
+    previousPc: diff.previousPc.get(row.id) ?? null,
+    seenCount: diff.seenCounts.get(row.id) ?? 1,
+  }));
 
   // Propose for anything newly actionable that has no record yet.
   for (const row of conjunctions) {
@@ -169,8 +244,8 @@ export function stepMonitor(
     conjunctions,
     transitions,
     maneuvers: [...maneuvers.values()],
-    alertId: run.alertId,
-    counts: run.counts,
+    alertId: conjunctions.find((c) => c.state === "actionable")?.id ?? null,
+    counts: countStates(conjunctions),
     scoreMs: run.scoreMs,
   };
 
@@ -211,4 +286,20 @@ export function tickAndAppend(
   const step = stepMonitor(epochMin, state, scenario);
   appendRun(step.record);
   return step;
+}
+
+/**
+ * Severity tally for a run, counted after mitigation is applied.
+ *
+ * Taking this from the raw assessment instead would report a cleared
+ * conjunction as still critical, because the raw score knows nothing about the
+ * burn that was flown.
+ */
+function countStates(rows: LoggedConjunction[]): RunRecord["counts"] {
+  const counts = { critical: 0, warning: 0, advisory: 0, cleared: 0 };
+  for (const r of rows) {
+    if (r.state === "mitigated" || r.state === "resolved") counts.cleared++;
+    else if (r.severity in counts) counts[r.severity as keyof typeof counts]++;
+  }
+  return counts;
 }

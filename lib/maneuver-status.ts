@@ -72,6 +72,16 @@ export interface ManeuverRecord {
   pcAtCommit: number | null;
   /** Latest probability seen for the conjunction, whatever the status. */
   pcLatest: number;
+  /**
+   * What the conjunction would read now if the burn had NOT been flown.
+   *
+   * Kept because a mitigated row reports its post-burn probability, which
+   * quietly hides whether the burn was needed. Tracking keeps improving after
+   * the commit deadline, and it frequently shows an event refining away that
+   * fuel was already spent on. A tool that recommends a burn and then only ever
+   * displays the world in which it was right is not decision support.
+   */
+  counterfactualPc: number | null;
   afterPc: number;
   /** Collection opportunities given up, as priced by the coupled layer. */
   missionLoss: number;
