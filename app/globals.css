@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  /* Mission-control palette. Dark because operators run these rooms dark, and
+     because a red row has to be findable in peripheral vision. */
+  --color-void: #05070d;
+  --color-panel: #0b1020;
+  --color-panel-2: #111834;
+  --color-edge: #1e2a4d;
+  --color-ink: #e8edfb;
+  --color-ink-dim: #8f9dc4;
+  --color-ink-faint: #5b6890;
+
+  --color-nominal: #35d6a4;
+  --color-advisory: #4aa8ff;
+  --color-warning: #ffb020;
+  --color-critical: #ff4d5e;
+  --color-beam: #7c5cff;
+
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, monospace;
+}
+
+html,
+body {
+  background: var(--color-void);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers in this app are measurements. They get tabular figures everywhere so
+   a column of miss distances lines up on the decimal point. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
