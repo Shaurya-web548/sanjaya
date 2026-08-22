@@ -2,6 +2,7 @@ import { getViewModel } from "@/lib/view";
 import { getHistoryView } from "@/lib/history-view";
 import { PcTrend } from "@/components/PcTrend";
 import { DecisionFeed, AssetHistoryTable } from "@/components/DecisionFeed";
+import { LiveTicker } from "@/components/LiveTicker";
 import { EncounterPlane } from "@/components/EncounterPlane";
 import { BurnSlots } from "@/components/BurnSlots";
 import { WorldMap } from "@/components/WorldMap";
@@ -40,7 +41,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="border-t border-edge py-12">
+    <section id={`s${n.slice(0, 2)}`} className="scroll-mt-16 border-t border-edge py-12">
       <div className="mb-6">
         <div className="num text-[11px] tracking-[0.3em] text-ink-faint">{n}</div>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h2>
@@ -51,12 +52,44 @@ function Section({
   );
 }
 
+/**
+ * Never cached. The run log is appended to by a separate process, so a cached
+ * render would show a monitor that had visibly stopped.
+ */
+export const dynamic = "force-dynamic";
+
 export default function Page() {
   const v = getViewModel();
   const h = getHistoryView();
 
   return (
     <main className="mx-auto max-w-6xl px-6 pb-24">
+      {/*
+        The page is one argument, read top to bottom. A live demo is not — a
+        presenter opens where the room needs opening and jumps back for the
+        evidence. Keeping the narrative order and adding addresses serves both,
+        where reordering the sections would serve neither.
+      */}
+      <nav className="sticky top-0 z-10 -mx-6 mb-0 flex gap-1 overflow-x-auto border-b border-edge bg-void/90 px-6 py-2 backdrop-blur">
+        {[
+          ["01", "risk"],
+          ["02", "encounter"],
+          ["03", "burn"],
+          ["04", "tasking"],
+          ["05", "fleet"],
+          ["06", "geometry"],
+          ["07", "memory"],
+          ["08", "honesty"],
+        ].map(([n, label]) => (
+          <a
+            key={n}
+            href={`#s${n}`}
+            className="num shrink-0 rounded px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-ink-faint transition-colors hover:bg-panel hover:text-ink"
+          >
+            {n} {label}
+          </a>
+        ))}
+      </nav>
       {/* ---------------------------------------------------------------- */}
       <header className="py-16">
         <div className="num text-[11px] tracking-[0.3em] text-ink-faint">SANJAYA</div>
@@ -218,6 +251,8 @@ export default function Page() {
           title="What changed since the last look"
           lede={`${h.runCount} assessments across ${(h.lastEpochMin / 60).toFixed(0)} hours, each looking ${h.lookaheadHours} h ahead. The board is not recomputed from nothing every time — the system remembers what it already told you, so it can tell you what is different.`}
         >
+          <div className="mb-8"><LiveTicker initialRunCount={h.runCount} /></div>
+
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-6">
             <Stat label="runs" value={String(h.runCount)} sub={`every ${h.stepMin} min`} />
             <Stat label="new" value={String(h.totals.new)} sub="first sightings" />
