@@ -10,7 +10,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "refresh-tle": "node scripts/refresh-tle.mjs",
-    "s1": "node --experimental-strip-types scripts/probe/s1-catalog.mts"
+    "s1": "node --experimental-strip-types scripts/probe/s1-catalog.mts",
+    "s2": "node --experimental-strip-types scripts/probe/s2-propagate.mts"
   },
   "dependencies": {
     "next": "15.5.23",
@@ -28,5 +29,6 @@
     "eslint-config-next": "15.5.23",
     "tailwindcss": "^4",
     "typescript": "^5"
-  }
+  },
+  "type": "module"
 }
