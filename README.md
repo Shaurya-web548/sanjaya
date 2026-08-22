@@ -27,6 +27,11 @@ npm run probe
 
 Runs all eight engine stages headlessly with their assertions. Each stage also runs alone — `npm run s4`, and so on.
 
+> **Do not run `npm run build` while `npm run dev` is up.** Both write to the same `.next` directory, and a
+> production build landing underneath a running dev server leaves it listening on the port but hanging on every
+> request — it looks like the machine is wedged rather than like a mistake. If that happens: stop the dev server,
+> `rm -rf .next`, and start it again. Nothing in the source is affected.
+
 ## What it does
 
 | | |
