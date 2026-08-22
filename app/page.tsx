@@ -1,4 +1,7 @@
 import { getViewModel } from "@/lib/view";
+import { getHistoryView } from "@/lib/history-view";
+import { PcTrend } from "@/components/PcTrend";
+import { DecisionFeed, AssetHistoryTable } from "@/components/DecisionFeed";
 import { EncounterPlane } from "@/components/EncounterPlane";
 import { BurnSlots } from "@/components/BurnSlots";
 import { WorldMap } from "@/components/WorldMap";
@@ -50,6 +53,7 @@ function Section({
 
 export default function Page() {
   const v = getViewModel();
+  const h = getHistoryView();
 
   return (
     <main className="mx-auto max-w-6xl px-6 pb-24">
@@ -208,8 +212,60 @@ export default function Page() {
       </Section>
 
       {/* ---------------------------------------------------------------- */}
+      {h.present && (
+        <Section
+          n="07 / MEMORY"
+          title="What changed since the last look"
+          lede={`${h.runCount} assessments across ${(h.lastEpochMin / 60).toFixed(0)} hours, each looking ${h.lookaheadHours} h ahead. The board is not recomputed from nothing every time — the system remembers what it already told you, so it can tell you what is different.`}
+        >
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-6">
+            <Stat label="runs" value={String(h.runCount)} sub={`every ${h.stepMin} min`} />
+            <Stat label="new" value={String(h.totals.new)} sub="first sightings" />
+            <Stat label="actionable" value={String(h.totals.actionable)} sub="crossed the threshold" />
+            <Stat label="stood down" value={String(h.totals["stood-down"])} sub="refined clear" />
+            <Stat label="mitigated" value={String(h.totals.mitigated)} sub="burn flew" />
+            <Stat label="closed" value={String(h.totals.resolved)} sub="approach passed" />
+          </div>
+
+          <h3 className="mt-10 mb-3 text-xs uppercase tracking-wider text-ink-faint">
+            Probability against observation epoch
+          </h3>
+          <PcTrend
+            tracks={h.tracks}
+            actionThreshold={h.thresholds.action}
+            watchThreshold={h.thresholds.watch}
+            firstEpochMin={h.firstEpochMin}
+            lastEpochMin={h.lastEpochMin}
+          />
+          <p className="num mt-3 max-w-3xl text-[11px] leading-relaxed text-ink-faint">
+            Each line is one conjunction watched across every run that saw it. Probability moves because the error
+            ellipse moves: every tracking update shortens the span the prediction has been propagated over, and the
+            estimate walks toward the truth as the ellipse tightens around it. Most tracks fall — which is precisely
+            why operators stop trusting alerts, and precisely what a system with no memory cannot tell you.
+          </p>
+
+          <h3 className="mt-12 mb-3 text-xs uppercase tracking-wider text-ink-faint">
+            Decision feed — newest first
+          </h3>
+          <DecisionFeed entries={h.feed} />
+
+          <h3 className="mt-12 mb-3 text-xs uppercase tracking-wider text-ink-faint">
+            Per satellite
+          </h3>
+          <AssetHistoryTable assets={h.assets} />
+          <p className="num mt-3 max-w-3xl text-[11px] leading-relaxed text-ink-faint">
+            The last two columns are the honest ones. <span className="text-ink-dim">Pc at commit</span> is what
+            justified the burn at the moment the decision had to be locked. <span className="text-ink-dim">Would read
+            now</span> is what the same conjunction reports with the tracking that arrived afterwards — the burn the
+            system recommended was correct on what was known, and unnecessary in hindsight. Both are kept, because a
+            tool that only ever shows the world in which its own advice was right is not decision support.
+          </p>
+        </Section>
+      )}
+
+      {/* ---------------------------------------------------------------- */}
       <Section
-        n="07 / WHAT IS REAL AND WHAT IS NOT"
+        n="08 / WHAT IS REAL AND WHAT IS NOT"
         title="The honesty panel"
         lede="Everything a judge would reasonably want to interrogate, stated before being asked."
       >
