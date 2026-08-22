@@ -196,12 +196,40 @@ export function accessWindows(
   return windows;
 }
 
+/** A stretch of time during which one asset cannot accept work. */
+export interface Unavailability {
+  assetId: number;
+  fromMin: number;
+  toMin: number;
+  reason: string;
+}
+
 export interface PlanInputs {
   assets: Asset[];
   propagators: Map<number, Propagator>;
   targets: Target[];
-  /** Assets that must not be tasked, and why. Drives the coupled layer. */
+  /** Assets that must not be tasked at all, and why. */
   grounded?: Map<number, string>;
+  /**
+   * Windows in which specific assets cannot be tasked.
+   *
+   * This is how a manoeuvre reaches the imaging plan. It is deliberately a
+   * time window rather than a blanket ban, because a burn does not disable a
+   * satellite - it makes it unavailable while its attitude is committed to
+   * thrusting and, more importantly, while its new orbit is being determined.
+   */
+  unavailable?: Unavailability[];
+  /**
+   * Access windows computed by an earlier call, reused verbatim.
+   *
+   * The coupled layer evaluates many candidate burn times against the same
+   * fleet, and recomputing every window each time would be both slow and a
+   * tacit claim that the burn moves them. It does not: a manoeuvre of this size
+   * shifts the best moment of a collect a day later by under a second and its
+   * off-nadir angle by a fraction of a degree (measured in the stage 8 probe).
+   * Passing the windows through makes that reuse explicit rather than implied.
+   */
+  precomputedWindows?: AccessWindow[];
   opts?: AccessSearchOptions;
 }
 
@@ -228,13 +256,19 @@ export interface PlanResult extends Schedule {
 export function planImaging(input: PlanInputs): PlanResult {
   const t0 = performance.now();
   const grounded = input.grounded ?? new Map<number, string>();
+  const unavailable = input.unavailable ?? [];
 
-  const allWindows: AccessWindow[] = [];
-  for (const asset of input.assets) {
-    const prop = input.propagators.get(asset.noradId);
-    if (!prop) continue;
-    for (const target of input.targets) {
-      allWindows.push(...accessWindows(asset, prop, target, input.opts));
+  let allWindows: AccessWindow[];
+  if (input.precomputedWindows) {
+    allWindows = input.precomputedWindows;
+  } else {
+    allWindows = [];
+    for (const asset of input.assets) {
+      const prop = input.propagators.get(asset.noradId);
+      if (!prop) continue;
+      for (const target of input.targets) {
+        allWindows.push(...accessWindows(asset, prop, target, input.opts));
+      }
     }
   }
 
@@ -245,17 +279,23 @@ export function planImaging(input: PlanInputs): PlanResult {
   const busy = new Map<number, number[]>();
 
   for (const target of byPriority) {
+    const blocked = (w: AccessWindow): Unavailability | undefined =>
+      unavailable.find((u) => u.assetId === w.assetId && w.bestMin >= u.fromMin && w.bestMin <= u.toMin);
+
     const candidates = allWindows
-      .filter((w) => w.targetId === target.id && !grounded.has(w.assetId))
+      .filter((w) => w.targetId === target.id && !grounded.has(w.assetId) && !blocked(w))
       .sort((a, b) => a.bestMin - b.bestMin);
 
     if (candidates.length === 0) {
-      const groundedHad = allWindows.some((w) => w.targetId === target.id && grounded.has(w.assetId));
+      const lostToGrounding = allWindows.some((w) => w.targetId === target.id && grounded.has(w.assetId));
+      const lostToBurn = allWindows.find((w) => w.targetId === target.id && blocked(w));
       unassigned.push({
         targetId: target.id,
-        reason: groundedHad
-          ? "only viable satellites are withheld from tasking"
-          : `no pass inside the horizon meets the ${MIN_SUN_ELEVATION_DEG} deg lighting and slew limits`,
+        reason: lostToBurn
+          ? `its only passes fall inside ${blocked(lostToBurn)!.reason}`
+          : lostToGrounding
+            ? "the only viable satellites are withheld from tasking"
+            : `no pass inside the horizon meets the ${MIN_SUN_ELEVATION_DEG} deg lighting and slew limits`,
       });
       continue;
     }

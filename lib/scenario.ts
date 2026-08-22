@@ -28,18 +28,23 @@ import { HORIZON_MIN } from "./time.ts";
  * Two things about the construction are worth stating plainly, because they are
  * what make it defensible rather than theatre:
  *
- *   - It is a real fragment from the 2009 Iridium-Cosmos collision, moved only
- *     along the orbit it already occupies. Its orbit is untouched. It was
- *     always going to cross this point; only the timing is changed.
+ *   - It is a real fragment from the 2009 Iridium-Cosmos collision (Cosmos-2251
+ *     debris #35602), moved 52 degrees along the orbit it already occupies. Its
+ *     inclination, altitude, eccentricity and drag are untouched. Unmodified it
+ *     passes SKY-8 at 49.4 km; slid along its own track it passes at 488 m. The
+ *     orbits always crossed. Only the arrival time is changed.
+ *
  *   - It arrives as a PRECISION TRACKING update rather than a public element
- *     set, which is what makes it actionable. The identical 512 m miss scores
- *     Pc 1.5e-6 on TLE-grade uncertainty and Pc 8.6e-5 on radar-grade — a
- *     factor of fifty-six from data quality alone, with the geometry unchanged.
- *     That contrast is arguably the most useful thing this scenario shows.
+ *     set, which is what makes it actionable at all. The identical 488 m miss
+ *     scores Pc 9.97e-6 on TLE-grade uncertainty and Pc 4.67e-5 on radar-grade,
+ *     because the error ellipse shrinks from 10.19 x 1.91 km to 1.06 x 0.20 km.
+ *     Nearly five times the probability from data quality alone, with the
+ *     geometry identical — one side of the threshold to the other. That
+ *     contrast is arguably the most useful thing this scenario demonstrates.
  */
-const SCENARIO_BASE_NORAD = 33818;
+const SCENARIO_BASE_NORAD = 35602;
 const SCENARIO_NORAD = 99001;
-const SCENARIO_TARGET_CALLSIGN = "SKY-2";
+const SCENARIO_TARGET_CALLSIGN = "SKY-8";
 const SCENARIO_AIM_MISS_KM = 0.15;
 
 export interface Scenario {
