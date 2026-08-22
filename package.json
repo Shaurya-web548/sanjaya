@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "refresh-tle": "node scripts/refresh-tle.mjs",
     "s1": "node --experimental-strip-types scripts/probe/s1-catalog.mts",
-    "s2": "node --experimental-strip-types scripts/probe/s2-propagate.mts"
+    "s2": "node --experimental-strip-types scripts/probe/s2-propagate.mts",
+    "s3": "node --experimental-strip-types scripts/probe/s3-screen.mts"
   },
   "dependencies": {
     "next": "15.5.23",
