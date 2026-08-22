@@ -2,6 +2,7 @@ import type { Conjunction, ScoredConjunction, Severity, Asset } from "./types.ts
 import type { Propagator } from "./propagate.ts";
 import { collisionProbability, encounterGeometry, missInSigmas, COMBINED_HBR_M } from "./pc.ts";
 import { norm } from "./vec.ts";
+import { estimateOffsetM } from "./observation.ts";
 
 /**
  * Risk scoring and alerting.
@@ -130,8 +131,42 @@ export function scoreConjunction(input: ScoreInput, nowMin = 0): FullScore {
   const sb = secondary.at(c.tcaMin);
   if (!sa || !sb) throw new Error(`cannot evaluate ${c.id}: propagation failed at TCA`);
 
-  const geom = encounterGeometry(primary, secondary, sa, sb, c.tcaMin, input.secondaryTracking ?? "tle");
-  const pc = collisionProbability(geom, COMBINED_HBR_M);
+  // `nowMin` is both the lead-time reference and the observation epoch: the
+  // moment the assessment is being made. Passing it to the geometry is what
+  // lets a later look at the same encounter see the tighter error ellipse that
+  // intervening tracking updates bought. See lib/observation.ts.
+  const tracking = input.secondaryTracking ?? "tle";
+  const geom = encounterGeometry(primary, secondary, sa, sb, c.tcaMin, tracking, nowMin);
+
+  /**
+   * Refinement moves the estimate, not just the ellipse around it.
+   *
+   * The screened geometry is treated as the estimate AS OF EPOCH 0, not as
+   * ground truth — which is what it actually is, since it comes from elements
+   * with a stated uncertainty. Truth is taken to sit one epoch-0 sigma away
+   * along the major axis, in a direction fixed per conjunction, and the
+   * estimate walks toward it as the ellipse tightens.
+   *
+   * Written as a difference from the epoch-0 offset so that a run at epoch 0
+   * applies no adjustment at all and reproduces the frozen scenario exactly.
+   * Without this the ellipse would shrink around a fixed miss, every
+   * conjunction's probability would slide monotonically to zero, and nothing
+   * could ever escalate. See estimateOffsetM.
+   */
+  let adjusted = geom;
+  if (nowMin !== 0) {
+    const atZero = encounterGeometry(primary, secondary, sa, sb, c.tcaMin, tracking, 0);
+    const walk =
+      estimateOffsetM(c.id, geom.sigmaMajorM) - estimateOffsetM(c.id, atZero.sigmaMajorM);
+    const missMajorM = geom.missMajorM + walk;
+    adjusted = {
+      ...geom,
+      missMajorM,
+      missM: Math.hypot(missMajorM, geom.missMinorM),
+    };
+  }
+
+  const pc = collisionProbability(adjusted, COMBINED_HBR_M);
   const altitudeKm = norm(sa.r) - 6378.137;
   const breakdown = consequenceOf(c, altitudeKm, input.assignedTargetPriority);
 
@@ -139,12 +174,12 @@ export function scoreConjunction(input: ScoreInput, nowMin = 0): FullScore {
     ...c,
     pc,
     hbrM: COMBINED_HBR_M,
-    sigmaM: { major: geom.sigmaMajorM, minor: geom.sigmaMinorM },
+    sigmaM: { major: adjusted.sigmaMajorM, minor: adjusted.sigmaMinorM },
     consequence: breakdown.total,
     risk: pc * breakdown.total,
     severity: severityFor(pc),
     breakdown,
-    nSigma: missInSigmas(geom),
+    nSigma: missInSigmas(adjusted),
     leadMin: c.tcaMin - nowMin,
   };
 }

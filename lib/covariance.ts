@@ -1,6 +1,7 @@
 import type { StateVector, TrackingSource, Vec3 } from "./types.ts";
 import type { Propagator } from "./propagate.ts";
 import { ricBasis } from "./vec.ts";
+import { lastOdMin, propagationSpanDays } from "./observation.ts";
 
 /**
  * Position uncertainty.
@@ -120,19 +121,33 @@ export function dragFactor(prop: Propagator): number {
   return Math.min(MAX_DRAG_FACTOR, 1 + b / BSTAR_REFERENCE);
 }
 
-/** 1-sigma position uncertainty of one object at a scenario time, in RIC. */
+/**
+ * 1-sigma position uncertainty of one object at a scenario time, in RIC.
+ *
+ * `observationEpochMin` is when the assessment is being MADE; `atMin` is the
+ * moment being predicted. The uncertainty is governed by the span between the
+ * last orbit determination available at that epoch and the event — not by how
+ * far the event is from T0. See lib/observation.ts for why that distinction is
+ * the whole basis of run-to-run change.
+ *
+ * At epoch 0 no refresh has happened yet for any source, so this reduces
+ * exactly to the original age-from-element-epoch model and every previously
+ * committed number is reproduced unchanged.
+ */
 export function positionSigma(
   prop: Propagator,
   atMin: number,
   source: KnowledgeSource = "tle",
+  observationEpochMin = 0,
 ): RicSigma {
   const k = dragFactor(prop);
 
   if (source !== "tle") {
-    // Measured from a recent orbit determination, which we take to be T0, so
-    // this grows with time into the horizon rather than with TLE age.
+    // Measured from an orbit determination, the first of which we take to be
+    // at T0, so this grows with the span since the most recent one.
     const q = NON_TLE_QUALITY[source];
-    const days = Math.max(0, atMin / 1440);
+    const od = lastOdMin(source, 0, observationEpochMin);
+    const days = propagationSpanDays(od, atMin);
     const inTrackKm = q.atOdKm + q.growthKmPerDay * k * days;
     return {
       radialM: inTrackKm * RADIAL_RATIO * 1000,
@@ -144,8 +159,12 @@ export function positionSigma(
     };
   }
 
-  const ageDays = prop.elementAgeDays + atMin / 1440;
-  const inTrackKm = SIGMA_IN_TRACK_AT_EPOCH_KM + IN_TRACK_GROWTH_KM_PER_DAY * k * Math.max(0, ageDays);
+  // The element set predates T0 by its age, so its epoch is negative on the
+  // scenario clock.
+  const tleEpochMin = -prop.elementAgeDays * 1440;
+  const od = lastOdMin("tle", tleEpochMin, observationEpochMin);
+  const ageDays = propagationSpanDays(od, atMin);
+  const inTrackKm = SIGMA_IN_TRACK_AT_EPOCH_KM + IN_TRACK_GROWTH_KM_PER_DAY * k * ageDays;
   return {
     radialM: inTrackKm * RADIAL_RATIO * 1000,
     inTrackM: inTrackKm * 1000,

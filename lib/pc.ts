@@ -94,14 +94,17 @@ export function encounterGeometry(
   stateSecondary: StateVector,
   tcaMin: number,
   secondaryTracking: TrackingSource = "tle",
+  observationEpochMin = 0,
 ): EncounterGeometry {
   const relPos = sub(stateSecondary.r, statePrimary.r) as Vec3;
   const relVel = sub(stateSecondary.v, statePrimary.v) as Vec3;
 
   // The primary is ours: we screen it against our own ephemeris, not its TLE.
   // The secondary uses whatever source its catalogue entry declares.
-  const sigmaPrimary = positionSigma(primary, tcaMin, "owner");
-  const sigmaSecondary = positionSigma(secondary, tcaMin, secondaryTracking);
+  // Both are evaluated as of the observation epoch, so a later assessment of
+  // the same encounter sees the tighter ellipse that fresh tracking bought.
+  const sigmaPrimary = positionSigma(primary, tcaMin, "owner", observationEpochMin);
+  const sigmaSecondary = positionSigma(secondary, tcaMin, secondaryTracking, observationEpochMin);
   const combined = addCov(
     ricCovarianceToInertial(statePrimary, sigmaPrimary),
     ricCovarianceToInertial(stateSecondary, sigmaSecondary),
