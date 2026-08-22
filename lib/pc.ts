@@ -161,59 +161,136 @@ export function encounterGeometry(
 }
 
 /** Floor on quadrature resolution, and the ceiling that keeps it bounded. */
-const MIN_RADIAL_NODES = 96;
-const MAX_RADIAL_NODES = 4096;
+const MIN_THETA_NODES = 1024;
+const MAX_THETA_NODES = 200_000;
 
-/** Radial nodes wanted per 1-sigma of the tightest axis. */
-const NODES_PER_SIGMA = 24;
+/** Nodes wanted per 1-sigma of the tightest axis across the disc. */
+const NODES_PER_SIGMA = 25;
+
+/** ln(Gamma(1/2)) = ln(sqrt(pi)). Used by the incomplete gamma below. */
+const LN_GAMMA_HALF = 0.572364942924700087;
+
+/**
+ * Regularised lower incomplete gamma P(a, x), by series below the transition
+ * and by continued fraction above it. Both converge to machine precision in a
+ * few dozen terms; the split is at x = a + 1, where each is in its good regime.
+ */
+function gammaP(a: number, x: number): number {
+  if (x <= 0) return 0;
+  const lnGammaA = a === 0.5 ? LN_GAMMA_HALF : NaN;
+
+  if (x < a + 1) {
+    // Series: P(a,x) = e^-x x^a / Gamma(a) * sum_n x^n / (a(a+1)...(a+n))
+    let ap = a;
+    let del = 1 / a;
+    let sum = del;
+    for (let n = 0; n < 300; n++) {
+      ap++;
+      del *= x / ap;
+      sum += del;
+      if (Math.abs(del) < Math.abs(sum) * 1e-17) break;
+    }
+    return sum * Math.exp(-x + a * Math.log(x) - lnGammaA);
+  }
+
+  // Continued fraction for Q(a,x), by modified Lentz.
+  const tiny = 1e-300;
+  let b = x + 1 - a;
+  let c = 1 / tiny;
+  let d = 1 / b;
+  let h = d;
+  for (let i = 1; i < 300; i++) {
+    const an = -i * (i - a);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < tiny) d = tiny;
+    c = b + an / c;
+    if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d;
+    const delta = d * c;
+    h *= delta;
+    if (Math.abs(delta - 1) < 1e-17) break;
+  }
+  const q = Math.exp(-x + a * Math.log(x) - lnGammaA) * h;
+  return 1 - q;
+}
+
+/** Error function, to machine precision. erf(x) = sign(x) * P(1/2, x^2). */
+function erf(x: number): number {
+  if (x === 0) return 0;
+  const p = gammaP(0.5, x * x);
+  return x > 0 ? p : -p;
+}
+
+const SQRT2 = Math.SQRT2;
+const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
 /**
  * Probability that the two objects come within `hbrM` of each other.
  *
- * Integrates the projected 2D Gaussian over the hard-body disc using midpoint
- * polar quadrature. The disc is centred at the origin (the primary) and the
- * Gaussian is centred on the miss vector.
+ * Integrates the projected 2D Gaussian over the hard-body disc. The disc is
+ * centred at the origin (the primary) and the Gaussian is centred on the miss
+ * vector.
  *
- * The grid is sized against sigma, not against the disc. In the regime this
- * system actually operates in — a 20 m hard body inside an error ellipse
- * kilometres across — the integrand is nearly flat over the disc and a coarse
- * grid is exact to seven digits. But when the disc is large compared with
- * sigma the Gaussian peak sits inside it and a fixed grid under-resolves that
- * peak; the stage 4 probe caught exactly this, returning a "probability" of
- * 1.0023. A quantity that can exceed one is not a probability, so the node
- * count now scales with the ratio of the two.
+ * The integral is reduced to one dimension before any quadrature happens. For
+ * a fixed y the disc spans x in +/- sqrt(R^2 - y^2), and the Gaussian is
+ * separable, so the integral across x is a difference of error functions and
+ * is exact. Only the sweep over y is quadratured:
+ *
+ *   Pc = INT_-R^R  N(y; my, sy) * [ Phi((X-mx)/sx) - Phi((-X-mx)/sx) ] dy
+ *
+ * with X = sqrt(R^2 - y^2). Substituting y = R sin(theta) removes the
+ * square-root cusp at the two edges of the disc, where the integrand's
+ * derivative is otherwise infinite and any equally-spaced rule converges at
+ * barely better than first order.
+ *
+ * This replaced a 2D polar midpoint rule, which the stage 9 probe found could
+ * return values above 1 — a total mass of 1.0002 on a 5000 x 120 m ellipse and
+ * a "probability" of 1.0063 at an extreme axis ratio. The cause was the node
+ * ceiling: resolving a 120 m minor axis across a 200 km disc needed more
+ * radial nodes than the cap allowed, so the grid quietly under-resolved the
+ * peak. Reducing a dimension analytically fixes that at the root rather than by
+ * raising the cap — one axis now carries no quadrature error at all, and the
+ * remaining sweep is cheap enough to resolve properly.
  */
 export function collisionProbability(geom: EncounterGeometry, hbrM: number = COMBINED_HBR_M): number {
   const sx = geom.sigmaMajorM;
   const sy = geom.sigmaMinorM;
-  if (!(sx > 0) || !(sy > 0)) return 0;
+  if (!(sx > 0) || !(sy > 0) || !(hbrM > 0)) return 0;
 
   const mx = geom.missMajorM;
   const my = geom.missMinorM;
+  const R = hbrM;
 
-  const radialNodes = Math.min(
-    MAX_RADIAL_NODES,
-    Math.max(MIN_RADIAL_NODES, Math.ceil((NODES_PER_SIGMA * hbrM) / Math.min(sy, hbrM))),
+  // Resolve the tightest scale that varies across the disc: the minor axis if
+  // it is narrower than the disc, otherwise the disc itself.
+  const finest = Math.min(sy, R);
+  const nodes = Math.min(
+    MAX_THETA_NODES,
+    Math.max(MIN_THETA_NODES, Math.ceil((NODES_PER_SIGMA * R) / finest)),
   );
-  const angularNodes = 2 * radialNodes;
 
-  const dr = hbrM / radialNodes;
-  const dth = (2 * Math.PI) / angularNodes;
-  const k = 1 / (2 * Math.PI * sx * sy);
+  const dth = Math.PI / nodes;
+  const invSy = 1 / sy;
+  const kx = 1 / (SQRT2 * sx);
 
   let sum = 0;
-  for (let i = 0; i < radialNodes; i++) {
-    const r = (i + 0.5) * dr;
-    for (let j = 0; j < angularNodes; j++) {
-      const th = (j + 0.5) * dth;
-      const x = r * Math.cos(th) - mx;
-      const y = r * Math.sin(th) - my;
-      const e = -0.5 * ((x * x) / (sx * sx) + (y * y) / (sy * sy));
-      // Skip terms that cannot contribute; exp(-750) underflows to zero anyway.
-      if (e > -745) sum += Math.exp(e) * r;
-    }
+  for (let i = 0; i < nodes; i++) {
+    const th = -Math.PI / 2 + (i + 0.5) * dth;
+    const cos = Math.cos(th);
+    const y = R * Math.sin(th);
+    const X = R * cos;
+
+    const zy = (y - my) * invSy;
+    const e = -0.5 * zy * zy;
+    if (e < -745) continue; // underflows to zero anyway
+
+    // Exact mass across the chord, as a difference of error functions.
+    const chord = 0.5 * (erf((X - mx) * kx) - erf((-X - mx) * kx));
+    sum += Math.exp(e) * chord * cos;
   }
-  return k * sum * dr * dth;
+
+  return (sum * R * dth) / (SQRT_2PI * sy);
 }
 
 /**

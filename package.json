@@ -18,7 +18,8 @@
     "s6": "node --experimental-strip-types scripts/probe/s6-maneuver.mts",
     "s7": "node --experimental-strip-types scripts/probe/s7-tasking.mts",
     "s8": "node --experimental-strip-types scripts/probe/s8-coupled.mts",
-    "probe": "node --experimental-strip-types scripts/probe/s1-catalog.mts && node --experimental-strip-types scripts/probe/s2-propagate.mts && node --experimental-strip-types scripts/probe/s3-screen.mts && node --experimental-strip-types scripts/probe/s4-pc.mts && node --experimental-strip-types scripts/probe/s5-risk.mts && node --experimental-strip-types scripts/probe/s6-maneuver.mts && node --experimental-strip-types scripts/probe/s7-tasking.mts && node --experimental-strip-types scripts/probe/s8-coupled.mts"
+    "s9": "node --experimental-strip-types scripts/probe/s9-pc-validation.mts",
+    "probe": "node --experimental-strip-types scripts/probe/s1-catalog.mts && node --experimental-strip-types scripts/probe/s2-propagate.mts && node --experimental-strip-types scripts/probe/s3-screen.mts && node --experimental-strip-types scripts/probe/s4-pc.mts && node --experimental-strip-types scripts/probe/s5-risk.mts && node --experimental-strip-types scripts/probe/s6-maneuver.mts && node --experimental-strip-types scripts/probe/s7-tasking.mts && node --experimental-strip-types scripts/probe/s8-coupled.mts && node --experimental-strip-types scripts/probe/s9-pc-validation.mts"
   },
   "dependencies": {
     "next": "15.5.23",
